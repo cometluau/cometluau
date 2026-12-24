@@ -243,6 +243,49 @@ async function loadTracks() {
   if (!t.length) t = await fromGithub();
   return pinMain(t);
 }
+
+const LYR = '<svg viewBox="0 0 24 24"><path d="M4 6h10v2H4zM4 11h8v2H4zM4 16h10v2H4zM16 4v10.3A3 3 0 1018 17V8h3V4z"/></svg>';
+/* ---------- lyrics: reads  Song.lrc  next to  Song.mp3  (standard LRC, optional word timing <mm:ss.xx>) ---------- */
+const tsec = (m, sec) => (+m) * 60 + parseFloat(String(sec).replace(':', '.'));
+export function parseLrc(text) {
+  let off = 0; const lines = [];
+  for (const raw of String(text).replace(/^\uFEFF/, '').split(/\r?\n/)) {
+    const o = raw.match(/^\[offset:\s*([+-]?\d+)\s*\]/i); if (o) { off = +o[1] / 1000; continue; }
+    const m = raw.match(/^((?:\[\d+:\d+(?:[.:]\d+)?\])+)(.*)$/); if (!m) continue;
+    const times = [...m[1].matchAll(/\[(\d+):(\d+(?:[.:]\d+)?)\]/g)].map((x) => tsec(x[1], x[2]));
+    let body = m[2], words = null;
+    if (/<\d+:\d+(?:[.:]\d+)?>/.test(body)) {
+      words = [...body.matchAll(/<(\d+):(\d+(?:[.:]\d+)?)>([^<]*)/g)].map((x) => ({ t: tsec(x[1], x[2]), w: x[3] })).filter((x) => x.w.length);
+      body = words.map((x) => x.w).join('');
+    }
+    for (const t of times) lines.push({ t, text: body.trim(), words: words && words.length ? words : null });
+  }
+  lines.sort((a, b) => a.t - b.t);
+  lines.forEach((l) => { l.t += off; if (l.words) l.words.forEach((w) => (w.t += off)); });
+  return lines;
+}
+async function fetchLyrics(url) {
+  try {
+    const r = await fetch(url.replace(/\.[^./]+$/, '.lrc'), { cache: 'no-cache' });
+    if (!r.ok || /text\/html/i.test(r.headers.get('content-type') || '')) return [];
+    return parseLrc(await r.text());
+  } catch { return []; }
+}
+// progress (0..1) through the line at time t: by word timing if available, otherwise evenly across the line
+function lineProgress(l, end, t) {
+  if (l.words) {
+    const W = l.words, total = W.reduce((n, w) => n + w.w.length, 0) || 1; let before = 0;
+    for (let i = 0; i < W.length; i++) {
+      const ws = W[i].t, we = i + 1 < W.length ? W[i + 1].t : end;
+      if (t < ws) return before / total;
+      if (t < we) return (before + W[i].w.length * Math.min(1, (t - ws) / Math.max(0.05, we - ws))) / total;
+      before += W[i].w.length;
+    }
+    return 1;
+  }
+  return Math.min(1, Math.max(0, (t - l.t) / Math.max(0.2, end - l.t)));
+}
+
 async function music() {
   const tracks = await loadTracks();
   if (!tracks.length) { console.warn('Comet: no music found. Check /api/music and that an audio file is in public/music.'); return { has: false }; }
@@ -256,8 +299,11 @@ async function music() {
   a.muted = ls('cm_muted', '0') === '1';
   const box = document.createElement('div');
   box.className = 'player'; box.setAttribute('role', 'group'); box.setAttribute('aria-label', 'Music');
-  box.innerHTML = '<button type="button" id="mb" aria-label="Previous track">' + PREV + '</button><button type="button" id="mp" aria-label="Play or pause"></button><button type="button" id="mx" aria-label="Next track">' + NEXT + '</button><span class="tn" id="mn"></span><input id="ms" class="seek" type="range" min="0" max="1" step="0.1" value="0" aria-label="Song position"><span class="tt" id="mt">0:00 / 0:00</span><button type="button" id="mm" aria-label="Mute"></button><input id="mv" class="vol" type="range" min="0" max="1" step="0.01" aria-label="Volume">';
+  box.innerHTML = '<button type="button" id="mb" aria-label="Previous track">' + PREV + '</button><button type="button" id="mp" aria-label="Play or pause"></button><button type="button" id="mx" aria-label="Next track">' + NEXT + '</button><span class="tn" id="mn"></span><input id="ms" class="seek" type="range" min="0" max="1" step="0.1" value="0" aria-label="Song position"><span class="tt" id="mt">0:00 / 0:00</span><button type="button" id="ml" aria-label="Show lyrics" aria-pressed="false">' + LYR + '</button><button type="button" id="mm" aria-label="Mute"></button><input id="mv" class="vol" type="range" min="0" max="1" step="0.01" aria-label="Volume">';
   document.body.append(box);
+  const panel = document.createElement('div'); panel.className = 'lyrics'; panel.hidden = true; panel.setAttribute('aria-label', 'Lyrics');
+  panel.innerHTML = '<div class="lyr-scroll" id="lyr"></div>';
+  document.body.append(panel);
   const q = (id) => box.querySelector(id);
   const name = q('#mn'), pp = q('#mp'), mm = q('#mm'), mv = q('#mv'), ms = q('#ms'), mt = q('#mt');
   const fmt = (t) => { t = Math.max(0, Math.floor(Number.isFinite(t) ? t : 0)); const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), sec = String(t % 60).padStart(2, '0'); return h ? h + ':' + String(m).padStart(2, '0') + ':' + sec : m + ':' + sec; };
@@ -270,15 +316,56 @@ async function music() {
     mt.textContent = fmt(dragging ? +ms.value : a.currentTime) + ' / ' + fmt(d);
     ms.style.setProperty('--p', d ? ((dragging ? +ms.value : a.currentTime) / d * 100).toFixed(1) + '%' : '0%');
   };
+  let lyricsReady = false;
   const load = (i) => {
     idx = (i + tracks.length) % tracks.length;
     a.src = tracks[idx].url;
     a.loop = tracks.length === 1;   // one track repeats forever; several tracks play in order and wrap around
     name.textContent = tracks[idx].name; name.title = tracks[idx].name;
-    ms.value = 0; tick();
+    ms.value = 0; tick(); if (lyricsReady) loadLyrics();
   };
   load(0);
   paint();
+
+  // ----- lyrics panel -----
+  const lyr = panel.querySelector('#lyr'); let L = [], els = [], cur = -1, raf = 0, hold = 0, token = 0;
+  const lend = (i) => (i + 1 < L.length ? L[i + 1].t : L[i].t + 6);
+  const loadLyrics = async () => {
+    const my = ++token; L = []; els = []; cur = -1; lyr.textContent = '';
+    const got = await fetchLyrics(tracks[idx].url);
+    if (my !== token) return; L = got;
+    if (!L.length) { const e = document.createElement('div'); e.className = 'lyr-none'; e.textContent = 'No lyrics for this song yet.'; lyr.append(e); return; }
+    const pad = document.createElement('div'); pad.className = 'lyr-pad'; lyr.append(pad);
+    L.forEach((l, i) => {
+      const d = document.createElement('div'); d.className = 'll' + (l.text ? '' : ' gap'); d.dataset.i = i;
+      const t = document.createElement('span'); t.className = 'lt'; t.textContent = l.text || '♪'; d.append(t);
+      d.onclick = () => { a.currentTime = Math.max(0, l.t); if (a.paused && !paused) play(); };   // click a line to jump there
+      lyr.append(d); els.push(d);
+    });
+    const pad2 = pad.cloneNode(); lyr.append(pad2); frame();
+  };
+  const frame = () => {
+    cancelAnimationFrame(raf);
+    if (panel.hidden || !L.length) return;
+    const t = a.currentTime; let lo = 0, hi = L.length - 1, i = -1;
+    while (lo <= hi) { const m = (lo + hi) >> 1; if (L[m].t <= t) { i = m; lo = m + 1; } else hi = m - 1; }
+    if (i !== cur) {
+      if (cur >= 0 && els[cur]) { els[cur].classList.remove('on'); els[cur].style.removeProperty('--p'); }
+      cur = i;
+      if (cur >= 0) els[cur].classList.add('on');
+      els.forEach((e, k) => e.classList.toggle('past', k < cur));
+      if (cur >= 0 && Date.now() > hold) { const e = els[cur]; lyr.scrollTo({ top: e.offsetTop - lyr.clientHeight / 2 + e.offsetHeight / 2, behavior: 'smooth' }); }
+    }
+    if (cur >= 0) els[cur].style.setProperty('--p', (lineProgress(L[cur], lend(cur), t) * 100).toFixed(2) + '%');
+    raf = requestAnimationFrame(frame);
+  };
+  ['wheel', 'touchmove'].forEach((e) => lyr.addEventListener(e, () => { hold = Date.now() + 3500; }, { passive: true }));
+  const setLyrics = (on) => { panel.hidden = !on; q('#ml').classList.toggle('on', on); q('#ml').setAttribute('aria-pressed', on ? 'true' : 'false'); set('cm_lyrics', on ? '1' : '0'); if (on) { hold = 0; cur = -1; frame(); } else cancelAnimationFrame(raf); };
+  q('#ml').onclick = () => setLyrics(panel.hidden);
+  a.addEventListener('play', frame);
+  window.__cometPause = () => { paused = true; a.pause(); paint(); };   // used by the lyric timing tool so two songs never overlap
+  lyricsReady = true; loadLyrics();
+  if (ls('cm_lyrics', '0') === '1') setLyrics(true);
   const play = () => a.play().then(() => { paint(); return true; }).catch(() => false);
   let armed = false;
   const arm = () => {

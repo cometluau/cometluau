@@ -1,0 +1,70 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><script>document.documentElement.classList.add('intro')</script><link rel="preload" as="image" href="/img/logo-large.jpg"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Comet | Lyric Sync</title><meta name="robots" content="noindex"><meta name="theme-color" content="#030917">
+<link rel="icon" type="image/png" href="/img/favicon.png"><link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
+<meta property="og:title" content="Comet"><meta property="og:description" content="Lua script hosting and pastebin."><meta property="og:image" content="https://cometluau.pages.dev/img/logo-large.jpg"><meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="/css/comet.css"></head><body>
+
+<script src="/assets/disable-devtool.min.js"></script>
+
+<script>
+    DisableDevtool({
+        disableMenu: true,
+        disableSelect: true,
+        disableInputSelect: false,
+        disableCopy: false,
+        disableCut: false,
+        disablePaste: false,
+        clearLog: true
+    });
+</script>
+  
+<main class="wrap">
+<h1 class="gt">Lyric Sync</h1>
+<p class="muted">Make a perfectly timed lyrics file. Paste the lyrics, press Start, then tap <b>Stamp line</b> (or press Space) the instant each line begins. Download the <code>.lrc</code> file and put it in <code>public/music</code> next to the mp3 with the same name.</p>
+<section class="card">
+<label for="trk">Song</label><select id="trk"></select>
+<label for="txt">Lyrics (one line per row, leave a blank row for an instrumental gap)</label>
+<textarea id="txt" style="min-height:180px;font-family:inherit" placeholder="Paste lyrics here"></textarea>
+<div class="row" style="margin-top:14px"><button class="btn" id="start" type="button">Start</button><button class="btn ghost" id="stop" type="button">Stop</button><button class="btn ghost" id="undo" type="button">Undo last</button><button class="btn ghost" id="back" type="button">Back 3s</button></div>
+<p class="muted" id="state" aria-live="polite"></p>
+<button class="btn" id="stamp" type="button" style="width:100%;padding:22px;font-size:1.2rem" disabled>Stamp line</button>
+</section>
+<section class="card"><h3 style="margin-top:0">Result</h3><div id="res" class="muted">Nothing stamped yet.</div>
+<div class="row" style="margin-top:14px"><button class="btn" id="dl" type="button" disabled>Download .lrc</button><button class="btn ghost" id="cpy" type="button" disabled>Copy text</button></div></section>
+</main>
+<script type="module">
+import { shell, copy, toast, $ } from '/js/app.js';
+shell();
+const fmt = (t) => { const m = Math.floor(t / 60), s = (t % 60).toFixed(2).padStart(5, '0'); return String(m).padStart(2, '0') + ':' + s; };
+let tracks = [];
+try { tracks = (await (await fetch('/music/playlist.json', { cache: 'no-cache' })).json()).map((t) => t.file); } catch {}
+$('#trk').innerHTML = tracks.length ? '' : '<option value="">No songs found in public/music</option>';
+tracks.forEach((f) => { const o = document.createElement('option'); o.value = f; o.textContent = f; $('#trk').append(o); });
+const au = new Audio(); let lines = [], stamps = [], on = false;
+const rows = () => $('#txt').value.split(/\r?\n/).map((x) => x.trim());
+function draw() {
+  const box = $('#res'); box.textContent = '';
+  if (!stamps.length) { box.textContent = 'Nothing stamped yet.'; }
+  stamps.forEach((t, i) => { const d = document.createElement('div'); d.textContent = '[' + fmt(t) + '] ' + (lines[i] || '♪'); box.append(d); });
+  $('#dl').disabled = $('#cpy').disabled = !stamps.length;
+  $('#state').textContent = on ? (stamps.length < lines.length ? 'Next line: ' + (lines[stamps.length] || '(instrumental gap)') : 'All lines stamped. Press Stop, then download.') : 'Stopped.';
+  $('#stamp').disabled = !on || stamps.length >= lines.length;
+}
+const lrc = () => stamps.map((t, i) => '[' + fmt(t) + ']' + lines[i]).join('\n') + '\n';
+$('#start').onclick = () => {
+  lines = rows(); while (lines.length && !lines[lines.length - 1]) lines.pop();
+  if (!lines.length) return toast('Paste the lyrics first.', true);
+  if (!$('#trk').value) return toast('Pick a song first.', true);
+  if (window.__cometPause) window.__cometPause();
+  stamps = []; au.src = '/music/' + encodeURIComponent($('#trk').value); au.currentTime = 0; au.play().then(() => { on = true; draw(); }).catch(() => toast('Could not play the song.', true));
+};
+$('#stop').onclick = () => { au.pause(); on = false; draw(); };
+const stamp = () => { if (!on || stamps.length >= lines.length) return; stamps.push(Math.max(0, au.currentTime - 0.12)); draw(); };   // 0.12s allowance for reaction time
+$('#stamp').onclick = stamp;
+addEventListener('keydown', (e) => { if (e.code === 'Space' && on && document.activeElement.tagName !== 'TEXTAREA' && document.activeElement.tagName !== 'SELECT') { e.preventDefault(); stamp(); } });
+$('#undo').onclick = () => { stamps.pop(); draw(); };
+$('#back').onclick = () => { au.currentTime = Math.max(0, au.currentTime - 3); };
+$('#dl').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([lrc()], { type: 'text/plain' })); a.download = ($('#trk').value || 'song').replace(/\.[^.]+$/, '') + '.lrc'; a.click(); };
+$('#cpy').onclick = (e) => copy(lrc(), e.target);
+draw();
+</script></body></html>

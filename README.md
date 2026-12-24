@@ -35,6 +35,13 @@ Drag audio files into `public/music/` on GitHub and commit. They loop in the pla
 
 - Player controls: previous / play-pause / next, a song-position slider with a `0:00 / 0:00` timer, mute and volume. `Comet.mp3` is always first, so every fresh page load starts with it from 0:00; other files follow in name order and the list wraps around. Previous restarts the song if more than 3 seconds in.
 
+## Lyrics
+The lyrics button (left of mute) opens a panel above the player. It loads `Song.lrc` from `public/music` next to `Song.mp3` (same name). The current line is bright white and fills in as it is sung, other lines are dim, it scrolls on its own, and clicking a line jumps to it. No `.lrc` file means the panel says "No lyrics for this song yet."
+Ways to make the file:
+- `/lyric-sync` on your site: paste the lyrics, press Start, and tap Stamp line (or Space) as each line begins, then download the `.lrc`. This gives exact timing.
+- `python scripts/transcribe-lyrics.py public/music/Comet.mp3` on your computer (needs `pip install faster-whisper`) writes word-by-word timing automatically. Check the words afterwards.
+File format: `[00:12.50]Line of lyrics`. For word-by-word highlighting use `[00:12.50]<00:12.50>Line <00:13.10>of <00:13.40>lyrics`. A line with no text (`[01:05.00]`) shows a music note for an instrumental break.
+
 ## Paste links
 `/pastebin/ID` is served by `functions/pastebin/[id].js`, which keeps the ID in the address. (A `_redirects` rewrite to `paste.html` makes Cloudflare redirect to `/paste` and the ID is lost, so there is none.)
 
