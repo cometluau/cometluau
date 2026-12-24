@@ -20,24 +20,31 @@
   
 <main class="wrap">
 <h1 class="gt">Lyric Sync</h1>
-<p class="muted">Make a perfectly timed lyrics file. Paste the lyrics, press Start, then tap <b>Stamp line</b> (or press Space) the instant each line begins. Download the <code>.lrc</code> file and put it in <code>public/music</code> next to the mp3 with the same name.</p>
+<p class="muted">Make a perfectly timed lyrics file. Paste the lyrics, press Start, then tap <b>Stamp Line</b> (or press Space) the instant each line begins. Download the <code>.lrc</code> file and put it in <code>public/music</code> next to the mp3 with the same name.</p>
 <section class="card">
 <label for="trk">Song</label><select id="trk"></select>
 <label for="txt">Lyrics (one line per row, leave a blank row for an instrumental gap)</label>
 <textarea id="txt" style="min-height:180px;font-family:inherit" placeholder="Paste lyrics here"></textarea>
 <div class="row" style="margin-top:14px"><button class="btn" id="start" type="button">Start</button><button class="btn ghost" id="stop" type="button">Stop</button><button class="btn ghost" id="undo" type="button">Undo last</button><button class="btn ghost" id="back" type="button">Back 3s</button></div>
 <p class="muted" id="state" aria-live="polite"></p>
-<button class="btn" id="stamp" type="button" style="width:100%;padding:22px;font-size:1.2rem" disabled>Stamp line</button>
+<button class="btn" id="stamp" type="button" style="width:100%;padding:22px;font-size:1.2rem" disabled>Stamp Line</button>
 </section>
 <section class="card"><h3 style="margin-top:0">Result</h3><div id="res" class="muted">Nothing stamped yet.</div>
-<div class="row" style="margin-top:14px"><button class="btn" id="dl" type="button" disabled>Download .lrc</button><button class="btn ghost" id="cpy" type="button" disabled>Copy text</button></div></section>
+<div class="row" style="margin-top:14px"><button class="btn" id="dl" type="button" disabled>Download .lrc</button><button class="btn ghost" id="cpy" type="button" disabled>Copy Text</button></div></section>
 </main>
 <script type="module">
 import { shell, copy, toast, $ } from '/js/app.js';
 shell();
 const fmt = (t) => { const m = Math.floor(t / 60), s = (t % 60).toFixed(2).padStart(5, '0'); return String(m).padStart(2, '0') + ':' + s; };
-let tracks = [];
-try { tracks = (await (await fetch('/music/playlist.json', { cache: 'no-cache' })).json()).map((t) => t.file); } catch {}
+const AUDIO = /\.(mp3|ogg|oga|wav|m4a|aac|flac|opus|webm)$/i, names = new Set();
+const add = (f) => { if (f && AUDIO.test(f)) names.add(f); };
+    
+await Promise.all([
+  fetch('/music/playlist.json', { cache: 'no-cache' }).then((r) => r.json()).then((l) => l.forEach((t) => add(t.file))).catch(() => {}),
+  fetch('/api/music').then((r) => r.json()).then((d) => (d.tracks || []).forEach((t) => add(decodeURIComponent(t.url.split('/').pop())))).catch(() => {}),
+  fetch('https://api.github.com/repos/cometluau/cometluau/contents/public/music?ref=main').then((r) => r.json()).then((l) => l.forEach((f) => add(f.name))).catch(() => {}),
+]);
+const tracks = [...names].sort((x, y) => (/^comet\./i.test(y) - /^comet\./i.test(x)) || x.localeCompare(y, undefined, { numeric: true }));
 $('#trk').innerHTML = tracks.length ? '' : '<option value="">No songs found in public/music</option>';
 tracks.forEach((f) => { const o = document.createElement('option'); o.value = f; o.textContent = f; $('#trk').append(o); });
 const au = new Audio(); let lines = [], stamps = [], on = false;
@@ -59,7 +66,7 @@ $('#start').onclick = () => {
   stamps = []; au.src = '/music/' + encodeURIComponent($('#trk').value); au.currentTime = 0; au.play().then(() => { on = true; draw(); }).catch(() => toast('Could not play the song.', true));
 };
 $('#stop').onclick = () => { au.pause(); on = false; draw(); };
-const stamp = () => { if (!on || stamps.length >= lines.length) return; stamps.push(Math.max(0, au.currentTime - 0.12)); draw(); };   // 0.12s allowance for reaction time
+const stamp = () => { if (!on || stamps.length >= lines.length) return; stamps.push(Math.max(0, au.currentTime - 0.12)); draw(); };
 $('#stamp').onclick = stamp;
 addEventListener('keydown', (e) => { if (e.code === 'Space' && on && document.activeElement.tagName !== 'TEXTAREA' && document.activeElement.tagName !== 'SELECT') { e.preventDefault(); stamp(); } });
 $('#undo').onclick = () => { stamps.pop(); draw(); };
