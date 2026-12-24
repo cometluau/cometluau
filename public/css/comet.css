@@ -168,3 +168,22 @@ html.cursor-on:has(dialog[open]),html.cursor-on:has(dialog[open]) *{cursor:auto!
 html:has(dialog[open]) .cursor-dot,html:has(dialog[open]) .cursor-ring{display:none}
 .click-ring{position:fixed;z-index:9998;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;pointer-events:none;border:2px solid #fff;box-shadow:0 0 14px 2px rgba(77,163,255,.85),inset 0 0 10px rgba(77,163,255,.6);animation:clickring .65s cubic-bezier(.2,.7,.2,1) forwards}
 @keyframes clickring{to{transform:scale(7);opacity:0;border-color:#1f5fff}}
+
+/* ---- player searcher ---- */
+nav a.navicon{display:inline-flex;align-items:center;gap:8px}
+nav a.navicon svg{width:20px;height:20px;fill:currentColor;flex:none}
+.psearch{display:grid;gap:12px;grid-template-columns:200px 1fr auto;align-items:end}
+.psearch label{margin:0 0 6px}
+@media(max-width:700px){.psearch{grid-template-columns:1fr}}
+.players{display:grid;gap:16px;grid-template-columns:repeat(auto-fill,minmax(340px,1fr))}
+.pl{display:flex;flex-direction:column;gap:12px;margin:0}
+.pl-top{display:flex;gap:14px;align-items:center}
+.pl-av{width:84px;height:84px;border-radius:16px;object-fit:cover;background:rgba(2,7,20,.7);border:1px solid var(--ln);flex:none}
+.pl h3{margin:0;font-size:1.15rem;word-break:break-word}.pl .un{color:var(--ice);word-break:break-all}
+.pl-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.pl-stats div{padding:8px 10px;border-radius:12px;background:rgba(2,7,20,.55);border:1px solid var(--ln);text-align:center}
+.pl-stats b{display:block;font-size:1.05rem}.pl-stats span{font-size:.75rem;color:var(--muted)}
+.pl dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0;font-size:.9rem}
+.pl dt{color:var(--muted)}.pl dd{margin:0;word-break:break-word}
+.pl .bio{font-size:.88rem;color:var(--muted);max-height:4.8em;overflow:auto;white-space:pre-wrap;word-break:break-word}
+.tag.bad{background:rgba(255,255,255,.9);color:#0a1d52}

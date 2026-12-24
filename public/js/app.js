@@ -394,7 +394,7 @@ export function shell() {
   if (booted) { setActive(); return; }   // pages swap in without reloading, so the frame is built only once
   booted = true;
   const link = (href, key, text) => `<a href="${href}" data-nav="${key}">${text}</a>`;
-  document.body.insertAdjacentHTML('afterbegin', '<div class="wrap"><nav aria-label="Main"><a class="logo" href="/dashboard"><img class="mark" src="/img/logo.png" alt="" width="44" height="44">Comet</a>' + link('/dashboard', 'dashboard', 'Home') + link('/scripts', 'scripts', 'Scripts') + link('/pastebin', 'pastebin', 'Pastebin') + '<a class="btn" href="/pastebin">Create Paste</a></nav></div>');
+  document.body.insertAdjacentHTML('afterbegin', '<div class="wrap"><nav aria-label="Main"><a class="logo" href="/dashboard"><img class="mark" src="/img/logo.png" alt="" width="44" height="44">Comet</a>' + '<a href="/player" data-nav="player" class="navicon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3 19.5c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5z"/><circle cx="17" cy="9" r="2.6"/><path d="M16.4 14.2c2.9-.4 5.6 1.4 5.6 4.3h-4.6c0-1.7-.4-3.1-1-4.3z"/></svg>Player Searcher</a>' + link('/dashboard', 'dashboard', 'Home') + link('/scripts', 'scripts', 'Scripts') + link('/pastebin', 'pastebin', 'Pastebin') + '<a class="btn" href="/pastebin">Create Paste</a></nav></div>');
   document.body.insertAdjacentHTML('afterbegin', '<div class="aurora"><i></i><i></i><i></i></div><div class="mesh"></div><div class="glow"></div>');
   document.body.insertAdjacentHTML('beforeend', '<footer>Comet · Lua script hosting · <a href="/scripts">Scripts</a> · <a href="/pastebin">Pastebin</a></footer>');
   setActive();
