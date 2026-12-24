@@ -178,6 +178,7 @@ function fx() {
 
 const PLAY = '<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>';
 const PAUSE = '<svg viewBox="0 0 24 24"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg>';
+const PREV = '<svg viewBox="0 0 24 24"><path d="M18 5l-9 7 9 7zM7 5H5v14h2z"/></svg>';
 const NEXT = '<svg viewBox="0 0 24 24"><path d="M6 5l9 7-9 7zM17 5h2v14h-2z"/></svg>';
 const VOL = '<svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9zM16 8.5a5 5 0 010 7l-1.4-1.4a3 3 0 000-4.2zM18.8 5.7a9 9 0 010 12.6l-1.4-1.4a7 7 0 000-9.8z"/></svg>';
 const MUTE = '<svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9zM16 9.6l1.4-1.4 2.1 2.1 2.1-2.1L23 9.6 20.9 11.7 23 13.8l-1.4 1.4-2.1-2.1-2.1 2.1-1.4-1.4 2.1-2.1z"/></svg>';
@@ -234,18 +235,20 @@ async function fromGithub() {   // asks GitHub from the visitor's own browser, r
     return list;
   } catch { return []; }
 }
+const isMain = (t) => /^comet\.[a-z0-9]+$/i.test(decodeURIComponent(String(t.url).split('/').pop()));
+const pinMain = (l) => [...l.filter(isMain), ...l.filter((t) => !isMain(t))];   // Comet.mp3 always plays first
 async function loadTracks() {
   let t = await fromPlaylist();
   if (!t.length) t = await fromApi();
   if (!t.length) t = await fromGithub();
-  return t;
+  return pinMain(t);
 }
 async function music() {
   const tracks = await loadTracks();
   if (!tracks.length) { console.warn('Comet: no music found. Check /api/music and that an audio file is in public/music.'); return { has: false }; }
   const ls = (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } };
   const set = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
-  let idx = Math.min(Math.max(parseInt(ls('cm_track', '0'), 10) || 0, 0), tracks.length - 1);
+  let idx = 0;          // a fresh page load always starts with Comet.mp3 (first in the list) from the beginning
   let paused = false;   // only lasts until the page is reloaded, so a refresh always starts the music again
   const a = new Audio();
   a.preload = 'auto';
@@ -253,19 +256,28 @@ async function music() {
   a.muted = ls('cm_muted', '0') === '1';
   const box = document.createElement('div');
   box.className = 'player'; box.setAttribute('role', 'group'); box.setAttribute('aria-label', 'Music');
-  box.innerHTML = '<button type="button" id="mp" aria-label="Play or pause"></button><span class="tn" id="mn"></span><button type="button" id="mx" aria-label="Next track">' + NEXT + '</button><button type="button" id="mm" aria-label="Mute"></button><input id="mv" type="range" min="0" max="1" step="0.01" aria-label="Volume">';
+  box.innerHTML = '<button type="button" id="mb" aria-label="Previous track">' + PREV + '</button><button type="button" id="mp" aria-label="Play or pause"></button><button type="button" id="mx" aria-label="Next track">' + NEXT + '</button><span class="tn" id="mn"></span><input id="ms" class="seek" type="range" min="0" max="1" step="0.1" value="0" aria-label="Song position"><span class="tt" id="mt">0:00 / 0:00</span><button type="button" id="mm" aria-label="Mute"></button><input id="mv" class="vol" type="range" min="0" max="1" step="0.01" aria-label="Volume">';
   document.body.append(box);
-  const name = box.querySelector('#mn'), pp = box.querySelector('#mp'), mm = box.querySelector('#mm'), mv = box.querySelector('#mv');
+  const q = (id) => box.querySelector(id);
+  const name = q('#mn'), pp = q('#mp'), mm = q('#mm'), mv = q('#mv'), ms = q('#ms'), mt = q('#mt');
+  const fmt = (t) => { t = Math.max(0, Math.floor(Number.isFinite(t) ? t : 0)); const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), sec = String(t % 60).padStart(2, '0'); return h ? h + ':' + String(m).padStart(2, '0') + ':' + sec : m + ':' + sec; };
+  let dragging = false;
   const paint = () => { pp.innerHTML = a.paused ? PLAY : PAUSE; mm.innerHTML = a.muted ? MUTE : VOL; mv.value = a.volume; };
-  const load = (i, t = 0) => {
-    idx = (i + tracks.length) % tracks.length; set('cm_track', idx);
+  const tick = () => {
+    const d = Number.isFinite(a.duration) ? a.duration : 0;
+    ms.max = d || 1;
+    if (!dragging) ms.value = a.currentTime;
+    mt.textContent = fmt(dragging ? +ms.value : a.currentTime) + ' / ' + fmt(d);
+    ms.style.setProperty('--p', d ? ((dragging ? +ms.value : a.currentTime) / d * 100).toFixed(1) + '%' : '0%');
+  };
+  const load = (i) => {
+    idx = (i + tracks.length) % tracks.length;
     a.src = tracks[idx].url;
     a.loop = tracks.length === 1;   // one track repeats forever; several tracks play in order and wrap around
-    if (t) a.addEventListener('loadedmetadata', () => { if (t < (a.duration || 1e9) - 1) a.currentTime = t; }, { once: true });
     name.textContent = tracks[idx].name; name.title = tracks[idx].name;
+    ms.value = 0; tick();
   };
-  if (tracks.length < 2) box.querySelector('#mx').hidden = true;
-  load(idx, parseFloat(ls('cm_time', '0')) || 0);
+  load(0);
   paint();
   const play = () => a.play().then(() => { paint(); return true; }).catch(() => false);
   let armed = false;
@@ -280,19 +292,20 @@ async function music() {
   };
   const ensure = () => { if (paused || !a.paused) return; play().then((ok) => { if (!ok) arm(); }); };
   pp.onclick = () => { if (a.paused) { paused = false; play(); } else { paused = true; a.pause(); paint(); } };
-  box.querySelector('#mx').onclick = () => { load(idx + 1); if (!paused) play(); };
+  q('#mx').onclick = () => { if (tracks.length < 2) { a.currentTime = 0; return; } load(idx + 1); if (!paused) play(); };
+  q('#mb').onclick = () => { if (a.currentTime > 3 || tracks.length < 2) { a.currentTime = 0; return; } load(idx - 1); if (!paused) play(); };   // like most players: a second press goes to the previous song
+  ms.addEventListener('input', () => { dragging = true; tick(); });
+  ms.addEventListener('change', () => { a.currentTime = +ms.value; dragging = false; tick(); });
   mm.onclick = () => { a.muted = !a.muted; set('cm_muted', a.muted ? '1' : '0'); paint(); };
   mv.oninput = () => { a.volume = +mv.value; a.muted = false; set('cm_vol', mv.value); set('cm_muted', '0'); paint(); };
   a.addEventListener('ended', () => { if (tracks.length === 1) { a.currentTime = 0; play(); } else { load(idx + 1); play(); } });   // loop forever
   a.addEventListener('error', () => { if (tracks.length > 1) { load(idx + 1); play(); } else name.textContent = 'Music unavailable'; });
   a.addEventListener('play', paint); a.addEventListener('pause', paint);
-  let last = 0;
-  a.addEventListener('timeupdate', () => { const n = Date.now(); if (n - last > 1000) { last = n; set('cm_time', a.currentTime.toFixed(1)); } });
-  addEventListener('pagehide', () => set('cm_time', a.currentTime.toFixed(1)));
+  ['timeupdate', 'loadedmetadata', 'durationchange', 'seeked'].forEach((e) => a.addEventListener(e, tick));
   fromGithub().then((extra) => {   // a file you just dragged into the folder shows up even if the playlist file is out of date
     let added = false;
     for (const t of extra) if (!tracks.some((x) => x.url === t.url)) { tracks.push(t); added = true; }
-    if (added) { a.loop = tracks.length === 1; box.querySelector('#mx').hidden = tracks.length < 2; }
+    if (added) a.loop = tracks.length === 1;
   });
   return { has: true, userPaused: () => paused, play, ensure };
 }

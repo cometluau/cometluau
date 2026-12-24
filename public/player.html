@@ -23,7 +23,7 @@
 <p class="muted">Find a player inside a Roblox group by user ID, username or display name.</p>
 <form id="f" class="card psearch" novalidate>
 <div><label for="gid">Group ID</label><input id="gid" inputmode="numeric" autocomplete="off" placeholder="265114249"></div>
-<div><label for="q">User ID, username or display name</label><input id="q" autocomplete="off" placeholder="Roblox" autofocus></div>
+<div><label for="q">User ID, username or display name</label><input id="q" autocomplete="off" placeholder="StarLordPro" autofocus></div>
 <button class="btn" id="go">Search</button>
 </form>
 <div id="meta" class="muted" aria-live="polite"></div>
@@ -50,7 +50,7 @@ function card(p) {
   if (p.created) row('Account created', new Date(p.created).toLocaleDateString() + ' (' + age(p.created) + ' old)');
   c.append(top, st, dl);
   if (p.description) c.append(el('div', 'bio', p.description));
-  const r = el('div', 'row'); const a = el('a', 'btn sm', 'Roblox Profile'); a.href = p.profile; a.target = '_blank'; a.rel = 'noopener noreferrer';
+  const r = el('div', 'row'); const a = el('a', 'btn sm', 'Roblox profile'); a.href = p.profile; a.target = '_blank'; a.rel = 'noopener noreferrer';
   const cp = el('button', 'btn ghost sm', 'Copy user ID'); cp.type = 'button'; cp.onclick = (e) => copy(String(p.id), e.target);
   r.append(a, cp); c.append(r); return c;
 }

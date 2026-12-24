@@ -33,6 +33,8 @@ Drag audio files into `public/music/` on GitHub and commit. They loop in the pla
 - If the playlist is out of date, the page also asks GitHub for the folder from the visitor's own browser, so a newly dragged-in file still appears. This expects the repo `cometluau/cometluau`, branch `main` (edit `GH` near the top of the music section in `public/js/app.js` if different).
 - Browsers only allow sound after a click or tap. If autoplay is blocked, the logo screen shows "Click or tap anywhere to enter" and the music starts on that tap. Pausing only lasts until the page is reloaded.
 
+- Player controls: previous / play-pause / next, a song-position slider with a `0:00 / 0:00` timer, mute and volume. `Comet.mp3` is always first, so every fresh page load starts with it from 0:00; other files follow in name order and the list wraps around. Previous restarts the song if more than 3 seconds in.
+
 ## Paste links
 `/pastebin/ID` is served by `functions/pastebin/[id].js`, which keeps the ID in the address. (A `_redirects` rewrite to `paste.html` makes Cloudflare redirect to `/paste` and the ID is lost, so there is none.)
 
