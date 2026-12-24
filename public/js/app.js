@@ -183,6 +183,7 @@ const NEXT = '<svg viewBox="0 0 24 24"><path d="M6 5l9 7-9 7zM17 5h2v14h-2z"/></
 const VOL = '<svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9zM16 8.5a5 5 0 010 7l-1.4-1.4a3 3 0 000-4.2zM18.8 5.7a9 9 0 010 12.6l-1.4-1.4a7 7 0 000-9.8z"/></svg>';
 const MUTE = '<svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9zM16 9.6l1.4-1.4 2.1 2.1 2.1-2.1L23 9.6 20.9 11.7 23 13.8l-1.4 1.4-2.1-2.1-2.1 2.1-1.4-1.4 2.1-2.1z"/></svg>';
 
+
 export const VIS_TEXT = {
   private: 'Private: the raw link only works when loaded by a script (HttpGet). Browsers see "-- Access denied. This link only works when loaded by a script."',
   public: 'Public: anyone can open the raw link and read the source.',
@@ -201,6 +202,7 @@ export function segInit(name, v = 'private') {
   document.querySelectorAll(`input[name="${name}"]`).forEach((r) => r.addEventListener('change', () => segSet(name, segGet(name))));
   segSet(name, v);
 }
+
 
 const GESTURES = ['pointerup', 'click', 'touchend', 'keydown'];
 const GH = { repo: 'cometluau/cometluau', branch: 'main', dir: 'public/music' };
@@ -240,6 +242,8 @@ async function loadTracks() {
   return pinMain(t);
 }
 
+const LOOP = '<svg viewBox="0 0 24 24"><path d="M7 7h10v3l4-4-4-4v3H5v6h2zM17 17H7v-3l-4 4 4 4v-3h12v-6h-2z"/></svg>';
+const ARR = '<svg viewBox="0 0 24 24"><path d="M12 4l-8 8h5v8h6v-8h5z"/></svg>';
 const LYR = '<svg viewBox="0 0 24 24"><path d="M4 6h10v2H4zM4 11h8v2H4zM4 16h10v2H4zM16 4v10.3A3 3 0 1018 17V8h3V4z"/></svg>';
 
 const tsec = (m, sec) => (+m) * 60 + parseFloat(String(sec).replace(':', '.'));
@@ -267,7 +271,6 @@ async function fetchLyrics(url) {
     return parseLrc(await r.text());
   } catch { return []; }
 }
-
 function lineProgress(l, end, t) {
   if (l.words) {
     const W = l.words, total = W.reduce((n, w) => n + w.w.length, 0) || 1; let before = 0;
@@ -282,11 +285,27 @@ function lineProgress(l, end, t) {
   return Math.min(1, Math.max(0, (t - l.t) / Math.max(0.2, end - l.t)));
 }
 
+
+const THEME = `
+.ll .lt{color:rgba(120,160,235,.36)}
+.ll:hover .lt{color:rgba(160,200,255,.62)}
+.ll.on{filter:drop-shadow(0 0 14px rgba(60,130,255,.65))}
+.ll.on .lt{color:transparent;background:linear-gradient(90deg,#2f6bff 0,#6fb0ff calc(var(--p) * .45),#fff var(--p),rgba(120,160,235,.36) calc(var(--p) + 14%),rgba(120,160,235,.36) 100%);-webkit-background-clip:text;background-clip:text}
+.lyrics{border-color:rgba(77,163,255,.55);background:linear-gradient(180deg,rgba(6,16,48,.9),rgba(4,10,34,.92))}
+.lyr-jump{position:absolute;right:12px;bottom:12px;width:36px;height:36px;border-radius:50%;border:0;cursor:pointer;display:grid;place-items:center;color:#fff;background:linear-gradient(135deg,#1f5fff,#4da3ff);box-shadow:0 8px 22px -6px rgba(31,95,255,.9);transition:transform .2s,filter .2s}
+.lyr-jump:hover{transform:translateY(-2px);filter:brightness(1.15)}
+.lyr-jump[hidden]{display:none}
+.lyr-jump svg{width:18px;height:18px;fill:currentColor;transition:transform .25s}
+.lyr-jump.down svg{transform:rotate(180deg)}
+`;
+function injectTheme() { if (document.getElementById('cm-theme')) return; const st = document.createElement('style'); st.id = 'cm-theme'; st.textContent = THEME; document.head.append(st); }
 async function music() {
+  injectTheme();
   const tracks = await loadTracks();
   if (!tracks.length) { console.warn('Comet: no music found. Check /api/music and that an audio file is in public/music.'); return { has: false }; }
   const ls = (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } };
   const set = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+  let loopOn = ls('cm_loop', '0') === '1';
   let idx = 0;
   let paused = false;
   const a = new Audio();
@@ -295,10 +314,10 @@ async function music() {
   a.muted = ls('cm_muted', '0') === '1';
   const box = document.createElement('div');
   box.className = 'player'; box.setAttribute('role', 'group'); box.setAttribute('aria-label', 'Music');
-  box.innerHTML = '<button type="button" id="mb" aria-label="Previous track">' + PREV + '</button><button type="button" id="mp" aria-label="Play or pause"></button><button type="button" id="mx" aria-label="Next track">' + NEXT + '</button><span class="tn" id="mn"></span><input id="ms" class="seek" type="range" min="0" max="1" step="0.1" value="0" aria-label="Song position"><span class="tt" id="mt">0:00 / 0:00</span><button type="button" id="ml" aria-label="Show lyrics" aria-pressed="false">' + LYR + '</button><button type="button" id="mm" aria-label="Mute"></button><input id="mv" class="vol" type="range" min="0" max="1" step="0.01" aria-label="Volume">';
+  box.innerHTML = '<button type="button" id="mb" aria-label="Previous track">' + PREV + '</button><button type="button" id="mp" aria-label="Play or pause"></button><button type="button" id="mx" aria-label="Next track">' + NEXT + '</button><button type="button" id="mr" aria-label="Repeat song" aria-pressed="false">' + LOOP + '</button><span class="tn" id="mn"></span><input id="ms" class="seek" type="range" min="0" max="1" step="0.1" value="0" aria-label="Song position"><span class="tt" id="mt">0:00 / 0:00</span><button type="button" id="ml" aria-label="Show lyrics" aria-pressed="false">' + LYR + '</button><button type="button" id="mm" aria-label="Mute"></button><input id="mv" class="vol" type="range" min="0" max="1" step="0.01" aria-label="Volume">';
   document.body.append(box);
   const panel = document.createElement('div'); panel.className = 'lyrics'; panel.hidden = true; panel.setAttribute('aria-label', 'Lyrics');
-  panel.innerHTML = '<div class="lyr-scroll" id="lyr"></div>';
+  panel.innerHTML = '<div class="lyr-scroll" id="lyr"></div><button type="button" class="lyr-jump" id="lj" aria-label="Jump to current lyric" hidden>' + ARR + '</button>';
   document.body.append(panel);
   const q = (id) => box.querySelector(id);
   const name = q('#mn'), pp = q('#mp'), mm = q('#mm'), mv = q('#mv'), ms = q('#ms'), mt = q('#mt');
@@ -317,12 +336,13 @@ async function music() {
     if (blobUrl) { URL.revokeObjectURL(blobUrl); blobUrl = ''; }
     idx = (i + tracks.length) % tracks.length;
     a.src = tracks[idx].url;
-    a.loop = tracks.length === 1;
+    a.loop = loopOn || tracks.length === 1;
     name.textContent = tracks[idx].name; name.title = tracks[idx].name;
     ms.value = 0; tick(); if (lyricsReady) loadLyrics();
   };
   load(0);
   paint();
+
 
   const lyr = panel.querySelector('#lyr'); let L = [], els = [], cur = -1, raf = 0, hold = 0, token = 0;
   const lend = (i) => (i + 1 < L.length ? L[i + 1].t : L[i].t + 6);
@@ -340,6 +360,17 @@ async function music() {
     });
     const pad2 = pad.cloneNode(); lyr.append(pad2); frame();
   };
+
+  const jump = q('#lj') || panel.querySelector('#lj');
+  const updateJump = () => {
+    if (cur < 0 || !els[cur]) { jump.hidden = true; return; }
+    const e = els[cur], top = e.offsetTop - lyr.scrollTop;
+    if (top + e.offsetHeight < 0) { jump.hidden = false; jump.classList.remove('down'); jump.setAttribute('aria-label', 'Scroll up to the current lyric'); }
+    else if (top > lyr.clientHeight) { jump.hidden = false; jump.classList.add('down'); jump.setAttribute('aria-label', 'Scroll down to the current lyric'); }
+    else jump.hidden = true;
+  };
+  jump.onclick = () => { hold = 0; if (cur >= 0 && els[cur]) { const e = els[cur]; lyr.scrollTo({ top: e.offsetTop - lyr.clientHeight / 2 + e.offsetHeight / 2, behavior: 'smooth' }); } };
+  lyr.addEventListener('scroll', updateJump, { passive: true });
   const frame = () => {
     cancelAnimationFrame(raf);
     if (panel.hidden || !L.length) return;
@@ -352,6 +383,7 @@ async function music() {
       els.forEach((e, k) => e.classList.toggle('past', k < cur));
       if (cur >= 0 && Date.now() > hold) { const e = els[cur]; lyr.scrollTo({ top: e.offsetTop - lyr.clientHeight / 2 + e.offsetHeight / 2, behavior: 'smooth' }); }
     }
+    updateJump();
     if (cur >= 0) els[cur].style.setProperty('--p', (lineProgress(L[cur], lend(cur), t) * 100).toFixed(2) + '%');
     raf = requestAnimationFrame(frame);
   };
@@ -362,7 +394,9 @@ async function music() {
   window.__cometPause = () => { paused = true; a.pause(); paint(); };
   lyricsReady = true; loadLyrics();
   if (ls('cm_lyrics', '0') === '1') setLyrics(true);
-  
+
+
+
   const seekTo = async (t) => {
     t = Math.max(0, Math.min(t, (Number.isFinite(a.duration) ? a.duration : t) - 0.05));
     const wasPlaying = !a.paused;
@@ -391,30 +425,38 @@ async function music() {
     const go = async () => {
       if (paused) return;
       if (a.paused && !(await play())) return;
-      
       GESTURES.forEach((g) => removeEventListener(g, go, true)); armed = false;
     };
     GESTURES.forEach((g) => addEventListener(g, go, true));
   };
   const ensure = () => { if (paused || !a.paused) return; play().then((ok) => { if (!ok) arm(); }); };
   pp.onclick = () => { if (a.paused) { paused = false; play(); } else { paused = true; a.pause(); paint(); } };
-  q('#mx').onclick = () => { if (tracks.length < 2) { a.currentTime = 0; return; } load(idx + 1); if (!paused) play(); };
-  q('#mb').onclick = () => { if (a.currentTime > 3 || tracks.length < 2) { a.currentTime = 0; return; } load(idx - 1); if (!paused) play(); };
+
+  const hist = [];
+  const nextIndex = () => { if (tracks.length < 2) return idx; if (loopOn) return idx + 1; let r; do { r = Math.floor(Math.random() * tracks.length); } while (r === idx); return r; };
+  const goNext = () => { hist.push(idx); if (hist.length > 50) hist.shift(); load(nextIndex()); };
+  const lp = q('#mr');
+  const paintLoop = () => { lp.classList.toggle('on', loopOn); lp.setAttribute('aria-pressed', loopOn ? 'true' : 'false'); lp.title = loopOn ? 'Repeating this song (click for random)' : 'Random next song (click to repeat this song)'; };
+  lp.onclick = () => { loopOn = !loopOn; set('cm_loop', loopOn ? '1' : '0'); a.loop = loopOn || tracks.length === 1; paintLoop(); };
+  paintLoop();
+  q('#mx').onclick = () => { if (tracks.length < 2) { a.currentTime = 0; return; } goNext(); if (!paused) play(); };
+  q('#mb').onclick = () => { if (a.currentTime > 3 || tracks.length < 2) { a.currentTime = 0; return; } load(hist.length ? hist.pop() : idx - 1); if (!paused) play(); };
   ms.addEventListener('input', () => { dragging = true; tick(); });
   ms.addEventListener('change', async () => { const t = +ms.value; await seekTo(t); dragging = false; tick(); });
   mm.onclick = () => { a.muted = !a.muted; set('cm_muted', a.muted ? '1' : '0'); paint(); };
   mv.oninput = () => { a.volume = +mv.value; a.muted = false; set('cm_vol', mv.value); set('cm_muted', '0'); paint(); };
-  a.addEventListener('ended', () => { if (tracks.length === 1) { a.currentTime = 0; play(); } else { load(idx + 1); play(); } });
-  a.addEventListener('error', () => { if (tracks.length > 1) { load(idx + 1); play(); } else name.textContent = 'Music unavailable'; });
+  a.addEventListener('ended', () => { if (tracks.length === 1 || loopOn) { a.currentTime = 0; play(); } else { goNext(); play(); } });
+  a.addEventListener('error', () => { if (tracks.length > 1) { goNext(); play(); } else name.textContent = 'Music unavailable'; });
   a.addEventListener('play', paint); a.addEventListener('pause', paint);
   ['timeupdate', 'loadedmetadata', 'durationchange', 'seeked'].forEach((e) => a.addEventListener(e, tick));
   fromGithub().then((extra) => {
     let added = false;
     for (const t of extra) if (!tracks.some((x) => x.url === t.url)) { tracks.push(t); added = true; }
-    if (added) a.loop = tracks.length === 1;
+    if (added) a.loop = loopOn || tracks.length === 1;
   });
   return { has: true, userPaused: () => paused, play, ensure };
 }
+
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 async function intro(musicReady) {
@@ -436,7 +478,7 @@ async function intro(musicReady) {
     img.style.transform = at(cx, cy, 1);
     if (!calm) await img.animate([{ opacity: 0, transform: at(cx, cy, 0.5), filter: 'blur(10px)' }, { opacity: 1, transform: at(cx, cy, 1), filter: 'blur(0)' }], { duration: 1200, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'forwards' }).finished;
     else await wait(250);
-    
+
     const m = await Promise.race([musicReady, wait(7000).then(() => ({ has: false }))]);
     if (m.has && !m.userPaused() && !(await m.play())) {
       hint.classList.add('on');
@@ -455,6 +497,7 @@ async function intro(musicReady) {
     await img.animate([{ transform: at(cx, cy, 1) }, { transform: at(t.left + t.width / 2, t.top + t.height / 2, t.width / S) }], { duration: 1300, easing: 'cubic-bezier(.65,0,.2,1)', fill: 'forwards' }).finished;
   } catch {  } finally { done(); try { (await musicReady).ensure?.(); } catch {} }
 }
+
 
 let navSeq = 0, pageScript = null;
 const SKIP = /^\/(raw|img|music|api)(\/|$)|^\/main\.lua$|\.lua$/;
@@ -475,6 +518,7 @@ async function go(url, push = true) {
     const final = new URL(r.url);
     if (final.origin !== location.origin) throw new Error('left site');
     const asked = new URL(url, location.href);
+
     const shown = asked.pathname === '/' ? final : asked;
     const code = doc.querySelector('body > script[type="module"]');
     document.title = doc.title || document.title;
