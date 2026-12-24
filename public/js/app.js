@@ -183,7 +183,6 @@ const NEXT = '<svg viewBox="0 0 24 24"><path d="M6 5l9 7-9 7zM17 5h2v14h-2z"/></
 const VOL = '<svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9zM16 8.5a5 5 0 010 7l-1.4-1.4a3 3 0 000-4.2zM18.8 5.7a9 9 0 010 12.6l-1.4-1.4a7 7 0 000-9.8z"/></svg>';
 const MUTE = '<svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9zM16 9.6l1.4-1.4 2.1 2.1 2.1-2.1L23 9.6 20.9 11.7 23 13.8l-1.4 1.4-2.1-2.1-2.1 2.1-1.4-1.4 2.1-2.1z"/></svg>';
 
-/* ---------- private / public access toggle (shared by the create, manage and staff pages) ---------- */
 export const VIS_TEXT = {
   private: 'Private: the raw link only works when loaded by a script (HttpGet). Browsers see "-- Access denied. This link only works when loaded by a script."',
   public: 'Public: anyone can open the raw link and read the source.',
@@ -203,14 +202,11 @@ export function segInit(name, v = 'private') {
   segSet(name, v);
 }
 
-/* ---------- music: loops every track in /music and keeps its place across pages ---------- */
-// Resolves to a small controller. Browsers only allow sound after the visitor interacts with the page,
-// so play() can fail until then; ensure() keeps retrying on the next real tap, click or key press.
-const GESTURES = ['pointerup', 'click', 'touchend', 'keydown'];   // touch pointerdown does NOT count as a user gesture, these do
-const GH = { repo: 'cometluau/cometluau', branch: 'main', dir: 'public/music' };   // where your repo lives (used to notice new files)
+const GESTURES = ['pointerup', 'click', 'touchend', 'keydown'];
+const GH = { repo: 'cometluau/cometluau', branch: 'main', dir: 'public/music' };
 const AUDIO = /\.(mp3|ogg|oga|wav|m4a|aac|flac|opus|webm)$/i;
 const toTrack = (file) => ({ name: decodeURIComponent(file).replace(AUDIO, '').replace(/[_-]+/g, ' ').trim(), url: '/music/' + encodeURIComponent(file) });
-async function fromPlaylist() {   // public/music/playlist.json, written by the build step or the GitHub Action
+async function fromPlaylist() {
   try {
     const r = await fetch('/music/playlist.json', { cache: 'no-cache' });
     if (!r.ok) return [];
@@ -221,7 +217,7 @@ async function fromPlaylist() {   // public/music/playlist.json, written by the 
 async function fromApi() {
   try { const d = await Promise.race([api('/api/music'), wait(6000).then(() => ({}))]); return d.tracks || []; } catch { return []; }
 }
-async function fromGithub() {   // asks GitHub from the visitor's own browser, remembered for 10 minutes
+async function fromGithub() {
   try {
     const c = JSON.parse(sessionStorage.getItem('cm_gh') || 'null');
     if (c && Date.now() - c.t < 600000) return c.list;
@@ -236,7 +232,7 @@ async function fromGithub() {   // asks GitHub from the visitor's own browser, r
   } catch { return []; }
 }
 const isMain = (t) => /^comet\.[a-z0-9]+$/i.test(decodeURIComponent(String(t.url).split('/').pop()));
-const pinMain = (l) => [...l.filter(isMain), ...l.filter((t) => !isMain(t))];   // Comet.mp3 always plays first
+const pinMain = (l) => [...l.filter(isMain), ...l.filter((t) => !isMain(t))];
 async function loadTracks() {
   let t = await fromPlaylist();
   if (!t.length) t = await fromApi();
@@ -245,7 +241,7 @@ async function loadTracks() {
 }
 
 const LYR = '<svg viewBox="0 0 24 24"><path d="M4 6h10v2H4zM4 11h8v2H4zM4 16h10v2H4zM16 4v10.3A3 3 0 1018 17V8h3V4z"/></svg>';
-/* ---------- lyrics: reads  Song.lrc  next to  Song.mp3  (standard LRC, optional word timing <mm:ss.xx>) ---------- */
+
 const tsec = (m, sec) => (+m) * 60 + parseFloat(String(sec).replace(':', '.'));
 export function parseLrc(text) {
   let off = 0; const lines = [];
@@ -271,7 +267,7 @@ async function fetchLyrics(url) {
     return parseLrc(await r.text());
   } catch { return []; }
 }
-// progress (0..1) through the line at time t: by word timing if available, otherwise evenly across the line
+
 function lineProgress(l, end, t) {
   if (l.words) {
     const W = l.words, total = W.reduce((n, w) => n + w.w.length, 0) || 1; let before = 0;
@@ -291,8 +287,8 @@ async function music() {
   if (!tracks.length) { console.warn('Comet: no music found. Check /api/music and that an audio file is in public/music.'); return { has: false }; }
   const ls = (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } };
   const set = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
-  let idx = 0;          // a fresh page load always starts with Comet.mp3 (first in the list) from the beginning
-  let paused = false;   // only lasts until the page is reloaded, so a refresh always starts the music again
+  let idx = 0;
+  let paused = false;
   const a = new Audio();
   a.preload = 'auto';
   a.volume = Math.min(1, Math.max(0, parseFloat(ls('cm_vol', '0.5'))));
@@ -316,18 +312,18 @@ async function music() {
     mt.textContent = fmt(dragging ? +ms.value : a.currentTime) + ' / ' + fmt(d);
     ms.style.setProperty('--p', d ? ((dragging ? +ms.value : a.currentTime) / d * 100).toFixed(1) + '%' : '0%');
   };
-  let lyricsReady = false;
+  let lyricsReady = false, blobUrl = '';
   const load = (i) => {
+    if (blobUrl) { URL.revokeObjectURL(blobUrl); blobUrl = ''; }
     idx = (i + tracks.length) % tracks.length;
     a.src = tracks[idx].url;
-    a.loop = tracks.length === 1;   // one track repeats forever; several tracks play in order and wrap around
+    a.loop = tracks.length === 1;
     name.textContent = tracks[idx].name; name.title = tracks[idx].name;
     ms.value = 0; tick(); if (lyricsReady) loadLyrics();
   };
   load(0);
   paint();
 
-  // ----- lyrics panel -----
   const lyr = panel.querySelector('#lyr'); let L = [], els = [], cur = -1, raf = 0, hold = 0, token = 0;
   const lend = (i) => (i + 1 < L.length ? L[i + 1].t : L[i].t + 6);
   const loadLyrics = async () => {
@@ -339,7 +335,7 @@ async function music() {
     L.forEach((l, i) => {
       const d = document.createElement('div'); d.className = 'll' + (l.text ? '' : ' gap'); d.dataset.i = i;
       const t = document.createElement('span'); t.className = 'lt'; t.textContent = l.text || '♪'; d.append(t);
-      d.onclick = () => { a.currentTime = Math.max(0, l.t); if (a.paused && !paused) play(); };   // click a line to jump there
+      d.onclick = async () => { await seekTo(l.t); if (a.paused && !paused) play(); };
       lyr.append(d); els.push(d);
     });
     const pad2 = pad.cloneNode(); lyr.append(pad2); frame();
@@ -363,16 +359,39 @@ async function music() {
   const setLyrics = (on) => { panel.hidden = !on; q('#ml').classList.toggle('on', on); q('#ml').setAttribute('aria-pressed', on ? 'true' : 'false'); set('cm_lyrics', on ? '1' : '0'); if (on) { hold = 0; cur = -1; frame(); } else cancelAnimationFrame(raf); };
   q('#ml').onclick = () => setLyrics(panel.hidden);
   a.addEventListener('play', frame);
-  window.__cometPause = () => { paused = true; a.pause(); paint(); };   // used by the lyric timing tool so two songs never overlap
+  window.__cometPause = () => { paused = true; a.pause(); paint(); };
   lyricsReady = true; loadLyrics();
   if (ls('cm_lyrics', '0') === '1') setLyrics(true);
+  
+  const seekTo = async (t) => {
+    t = Math.max(0, Math.min(t, (Number.isFinite(a.duration) ? a.duration : t) - 0.05));
+    const wasPlaying = !a.paused;
+    const done = () => Math.abs(a.currentTime - t) < 1.5;
+    const canStream = a.seekable.length && a.seekable.end(a.seekable.length - 1) >= t - 0.5;
+    if (canStream) {
+      a.currentTime = t;
+      await new Promise((r) => { const to = setTimeout(r, 900); a.addEventListener('seeked', () => { clearTimeout(to); r(); }, { once: true }); });
+      if (done()) return;
+    }
+    if (!blobUrl) {
+      try {
+        const buf = await (await fetch(a.currentSrc || tracks[idx].url)).blob();
+        blobUrl = URL.createObjectURL(buf);
+        a.src = blobUrl;
+        await new Promise((r) => { const to = setTimeout(r, 4000); a.addEventListener('loadedmetadata', () => { clearTimeout(to); r(); }, { once: true }); });
+      } catch { return; }
+    }
+    a.currentTime = t;
+    if (wasPlaying && !paused) play();
+  };
   const play = () => a.play().then(() => { paint(); return true; }).catch(() => false);
   let armed = false;
   const arm = () => {
     if (armed) return; armed = true;
     const go = async () => {
       if (paused) return;
-      if (a.paused && !(await play())) return;      // not allowed yet: stay armed and try again on the next gesture
+      if (a.paused && !(await play())) return;
+      
       GESTURES.forEach((g) => removeEventListener(g, go, true)); armed = false;
     };
     GESTURES.forEach((g) => addEventListener(g, go, true));
@@ -380,16 +399,16 @@ async function music() {
   const ensure = () => { if (paused || !a.paused) return; play().then((ok) => { if (!ok) arm(); }); };
   pp.onclick = () => { if (a.paused) { paused = false; play(); } else { paused = true; a.pause(); paint(); } };
   q('#mx').onclick = () => { if (tracks.length < 2) { a.currentTime = 0; return; } load(idx + 1); if (!paused) play(); };
-  q('#mb').onclick = () => { if (a.currentTime > 3 || tracks.length < 2) { a.currentTime = 0; return; } load(idx - 1); if (!paused) play(); };   // like most players: a second press goes to the previous song
+  q('#mb').onclick = () => { if (a.currentTime > 3 || tracks.length < 2) { a.currentTime = 0; return; } load(idx - 1); if (!paused) play(); };
   ms.addEventListener('input', () => { dragging = true; tick(); });
-  ms.addEventListener('change', () => { a.currentTime = +ms.value; dragging = false; tick(); });
+  ms.addEventListener('change', async () => { const t = +ms.value; await seekTo(t); dragging = false; tick(); });
   mm.onclick = () => { a.muted = !a.muted; set('cm_muted', a.muted ? '1' : '0'); paint(); };
   mv.oninput = () => { a.volume = +mv.value; a.muted = false; set('cm_vol', mv.value); set('cm_muted', '0'); paint(); };
-  a.addEventListener('ended', () => { if (tracks.length === 1) { a.currentTime = 0; play(); } else { load(idx + 1); play(); } });   // loop forever
+  a.addEventListener('ended', () => { if (tracks.length === 1) { a.currentTime = 0; play(); } else { load(idx + 1); play(); } });
   a.addEventListener('error', () => { if (tracks.length > 1) { load(idx + 1); play(); } else name.textContent = 'Music unavailable'; });
   a.addEventListener('play', paint); a.addEventListener('pause', paint);
   ['timeupdate', 'loadedmetadata', 'durationchange', 'seeked'].forEach((e) => a.addEventListener(e, tick));
-  fromGithub().then((extra) => {   // a file you just dragged into the folder shows up even if the playlist file is out of date
+  fromGithub().then((extra) => {
     let added = false;
     for (const t of extra) if (!tracks.some((x) => x.url === t.url)) { tracks.push(t); added = true; }
     if (added) a.loop = tracks.length === 1;
@@ -397,7 +416,6 @@ async function music() {
   return { has: true, userPaused: () => paused, play, ensure };
 }
 
-/* ---------- intro: logo animates in, then glides into the top bar while the page fades in and the music starts ---------- */
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 async function intro(musicReady) {
   const root = document.documentElement;
@@ -418,12 +436,12 @@ async function intro(musicReady) {
     img.style.transform = at(cx, cy, 1);
     if (!calm) await img.animate([{ opacity: 0, transform: at(cx, cy, 0.5), filter: 'blur(10px)' }, { opacity: 1, transform: at(cx, cy, 1), filter: 'blur(0)' }], { duration: 1200, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'forwards' }).finished;
     else await wait(250);
-    // music: start it now if the browser allows, otherwise wait for the visitor's first click or tap
+    
     const m = await Promise.race([musicReady, wait(7000).then(() => ({ has: false }))]);
     if (m.has && !m.userPaused() && !(await m.play())) {
       hint.classList.add('on');
       await new Promise((res) => {
-        const go = async () => { if (await m.play()) { GESTURES.forEach((g) => removeEventListener(g, go, true)); res(); } };   // a tap that is not a real gesture just waits for the next one
+        const go = async () => { if (await m.play()) { GESTURES.forEach((g) => removeEventListener(g, go, true)); res(); } };
         GESTURES.forEach((g) => addEventListener(g, go, true));
         setTimeout(res, 60000);
       });
@@ -435,10 +453,9 @@ async function intro(musicReady) {
     if (calm || !t) { await bg.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 300, fill: 'forwards' }).finished; return; }
     bg.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 1000, delay: 250, easing: 'ease', fill: 'forwards' });
     await img.animate([{ transform: at(cx, cy, 1) }, { transform: at(t.left + t.width / 2, t.top + t.height / 2, t.width / S) }], { duration: 1300, easing: 'cubic-bezier(.65,0,.2,1)', fill: 'forwards' }).finished;
-  } catch { /* never leave the page hidden */ } finally { done(); try { (await musicReady).ensure?.(); } catch {} }
+  } catch {  } finally { done(); try { (await musicReady).ensure?.(); } catch {} }
 }
 
-/* ---------- navigation without reloading, so the music never stops ---------- */
 let navSeq = 0, pageScript = null;
 const SKIP = /^\/(raw|img|music|api)(\/|$)|^\/main\.lua$|\.lua$/;
 function setActive() {
@@ -458,7 +475,6 @@ async function go(url, push = true) {
     const final = new URL(r.url);
     if (final.origin !== location.origin) throw new Error('left site');
     const asked = new URL(url, location.href);
-    // Keep the address that was clicked (e.g. /pastebin/ID). Only follow a redirect for the bare home address.
     const shown = asked.pathname === '/' ? final : asked;
     const code = doc.querySelector('body > script[type="module"]');
     document.title = doc.title || document.title;
@@ -491,7 +507,7 @@ function router() {
 
 let booted = false;
 export function shell() {
-  if (booted) { setActive(); return; }   // pages swap in without reloading, so the frame is built only once
+  if (booted) { setActive(); return; }
   booted = true;
   const link = (href, key, text) => `<a href="${href}" data-nav="${key}">${text}</a>`;
   document.body.insertAdjacentHTML('afterbegin', '<div class="wrap"><nav aria-label="Main"><a class="logo" href="/dashboard"><img class="mark" src="/img/logo.png" alt="" width="44" height="44">Comet</a>' + '<a href="/player" data-nav="player" class="navicon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3 19.5c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5z"/><circle cx="17" cy="9" r="2.6"/><path d="M16.4 14.2c2.9-.4 5.6 1.4 5.6 4.3h-4.6c0-1.7-.4-3.1-1-4.3z"/></svg>Player Searcher</a>' + link('/dashboard', 'dashboard', 'Home') + link('/scripts', 'scripts', 'Scripts') + link('/pastebin', 'pastebin', 'Pastebin') + '<a class="btn" href="/pastebin">Create Paste</a></nav></div>');
