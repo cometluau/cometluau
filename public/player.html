@@ -50,7 +50,7 @@ function card(p) {
   if (p.created) row('Account created', new Date(p.created).toLocaleDateString() + ' (' + age(p.created) + ' old)');
   c.append(top, st, dl);
   if (p.description) c.append(el('div', 'bio', p.description));
-  const r = el('div', 'row'); const a = el('a', 'btn sm', 'Roblox profile'); a.href = p.profile; a.target = '_blank'; a.rel = 'noopener noreferrer';
+  const r = el('div', 'row'); const a = el('a', 'btn sm', 'Roblox Profile'); a.href = p.profile; a.target = '_blank'; a.rel = 'noopener noreferrer';
   const cp = el('button', 'btn ghost sm', 'Copy user ID'); cp.type = 'button'; cp.onclick = (e) => copy(String(p.id), e.target);
   r.append(a, cp); c.append(r); return c;
 }
