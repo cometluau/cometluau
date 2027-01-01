@@ -43,15 +43,20 @@ async function groupSearch(env, gid, q) {
 // 2) Fallback that needs no login.
 //    a) exact username / numeric id / Roblox user search, each checked for group membership;
 //    b) a scan of the group's public member list, matching username or display name.
-async function fallbackSearch(gid, q, memberCount) {
+async function fallbackSearch(env, gid, q, memberCount) {
+  const ck = cleanCookie(env.ROBLOX_COOKIE); const auth = ck ? { cookie: '.ROBLOSECURITY=' + ck } : {};
   const map = new Map();
   const ql = q.toLowerCase();
   const isId = /^\d{1,12}$/.test(q);
   // b) scan members (sequential, cursor based)
   let cursor = '', scanned = 0, pages = 0, complete = false, blocked = null;
   for (; pages < MAX_SCAN_PAGES; pages++) {
-    const r = await rb(`https://groups.roblox.com/v1/groups/${gid}/users?limit=100&sortOrder=Asc${cursor ? '&cursor=' + encodeURIComponent(cursor) : ''}`, {}, 120);
-    if (!r.ok || !r.body || !Array.isArray(r.body.data)) { blocked = r.status; break; }
+    let r = null;
+    for (const lim of [100, 50, 25]) {
+      r = await rb(`https://groups.roblox.com/v1/groups/${gid}/roles`.replace('/roles', '/users') + `?limit=${lim}&sortOrder=Asc${cursor ? '&cursor=' + encodeURIComponent(cursor) : ''}`, { headers: auth }, ck ? 0 : 120);
+      if (r.ok || r.status !== 400) break;
+    }
+    if (!r.ok || !r.body || !Array.isArray(r.body.data)) { blocked = r.status + (errText(r) ? ': ' + errText(r) : ''); break; }
     for (const m of r.body.data) {
       const u = m.user || m; scanned++;
       const id = u.userId || u.id; if (!id) continue;
@@ -104,10 +109,11 @@ export async function onRequestGet({ request, env }) {
     }
   } else {
     via = 'fallback';
-    const fb = await fallbackSearch(gid, q, group.memberCount);
+    const fb = await fallbackSearch(env, gid, q, group.memberCount);
     found = fb.found;
     let why;
     if (!gs.hadCookie) why = 'no ROBLOX_COOKIE secret is set on the site';
+    else if (gs.status === 403 && /permission/i.test(gs.message || '')) why = `the login account is not allowed to see this group's member list (HTTP 403). The burner account must JOIN the group (and be accepted) — Roblox only shows this list to members when the group restricts it`;
     else if (gs.status === 401 || gs.status === 403) why = `Roblox rejected the login cookie (HTTP ${gs.status}${gs.message ? ': ' + gs.message : ''}). It may be expired, or Roblox may refuse it when used from a server. Create a fresh cookie from the burner account and update the secret`;
     else if (gs.status === 429) why = 'Roblox is rate limiting this server';
     else why = `Roblox's member search answered HTTP ${gs.status || 'no response'}${gs.message ? ': ' + gs.message : ''}`;
