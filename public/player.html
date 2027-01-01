@@ -37,22 +37,39 @@ $('#gid').value = ls('ps_group', '265114249');
 const n = (v) => (v === null || v === undefined ? '?' : Number(v).toLocaleString());
 const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x !== undefined) e.textContent = x; return e; };
 function age(iso) { const d = (Date.now() - new Date(iso)) / 864e5; if (d < 60) return Math.floor(d) + ' days'; if (d < 730) return Math.floor(d / 30) + ' months'; return (d / 365).toFixed(1) + ' years'; }
+const io = 'IntersectionObserver' in window ? new IntersectionObserver((es) => { es.forEach((e) => { if (e.isIntersecting) { io.unobserve(e.target); e.target.__load(); } }); }, { rootMargin: '300px' }) : null;
+function fill(c, p, d) {
+  const st = c.querySelector('.pl-stats'); st.textContent = '';
+  [['Friends', d.friends], ['Followers', d.followers], ['Following', d.following]].forEach(([k, v]) => { const x = el('div'); x.append(el('b', '', n(v)), el('span', '', k)); st.append(x); });
+  const dl = c.querySelector('dl'); dl.textContent = '';
+  const row = (k, v) => { dl.append(el('dt', '', k), el('dd', '', v)); };
+  const un = d.username || p.username, dn = d.displayName || p.displayName;
+  row('User ID', String(p.id)); row('Username', un || '?'); row('Display name', dn || '?');
+  row('Group role', p.role ? p.role.name + ' (rank ' + p.role.rank + ')' : 'Member');
+  if (d.created) row('Account created', new Date(d.created).toLocaleDateString() + ' (' + age(d.created) + ' old)');
+  if (d.banned) c.querySelector('h3').append(el('span', 'tag bad', 'Banned'));
+  if (d.description && !c.querySelector('.bio')) c.querySelector('.pl-actions').before(el('div', 'bio', d.description));
+}
 function card(p) {
   const c = el('article', 'card pl'), top = el('div', 'pl-top');
   const img = el('img', 'pl-av'); img.alt = ''; img.loading = 'lazy'; img.width = img.height = 84; img.referrerPolicy = 'no-referrer'; if (p.avatar) img.src = p.avatar;
-  const names = el('div'); const h = el('h3', '', p.displayName || p.username || 'Unknown');
-  if (p.verified) h.append(el('span', 'tag', 'Verified')); if (p.banned) h.append(el('span', 'tag bad', 'Banned'));
-  names.append(h, el('div', 'un', '@' + (p.username || 'unknown'))); top.append(img, names);
-  const st = el('div', 'pl-stats'); [['Friends', p.friends], ['Followers', p.followers], ['Following', p.following]].forEach(([k, v]) => { const d = el('div'); d.append(el('b', '', n(v)), el('span', '', k)); st.append(d); });
-  const dl = el('dl'); const row = (k, v) => { dl.append(el('dt', '', k), el('dd', '', v)); };
-  row('User ID', String(p.id)); row('Username', p.username || '?'); row('Display name', p.displayName || '?');
-  row('Group role', p.role ? p.role.name + ' (rank ' + p.role.rank + ')' : 'Member');
-  if (p.created) row('Account created', new Date(p.created).toLocaleDateString() + ' (' + age(p.created) + ' old)');
+  const names = el('div'); const h = el('h3', '', p.displayName || p.username || 'Player ' + p.id);
+  if (p.verified) h.append(el('span', 'tag', 'Verified'));
+  names.append(h, el('div', 'un', p.username ? '@' + p.username : 'ID ' + p.id)); top.append(img, names);
+  const st = el('div', 'pl-stats'); [['Friends'], ['Followers'], ['Following']].forEach(([k]) => { const x = el('div'); x.append(el('b', '', '…'), el('span', '', k)); st.append(x); });
+  const dl = el('dl'); dl.append(el('dt', '', 'User ID'), el('dd', '', String(p.id)), el('dt', '', 'Group role'), el('dd', '', p.role ? p.role.name + ' (rank ' + p.role.rank + ')' : 'Member'));
   c.append(top, st, dl);
-  if (p.description) c.append(el('div', 'bio', p.description));
-  const r = el('div', 'row'); const a = el('a', 'btn sm', 'Roblox profile'); a.href = p.profile; a.target = '_blank'; a.rel = 'noopener noreferrer';
+  const r = el('div', 'row pl-actions'); const a = el('a', 'btn sm', 'Roblox profile'); a.href = p.profile; a.target = '_blank'; a.rel = 'noopener noreferrer';
   const cp = el('button', 'btn ghost sm', 'Copy user ID'); cp.type = 'button'; cp.onclick = (e) => copy(String(p.id), e.target);
-  r.append(a, cp); c.append(r); return c;
+  r.append(a, cp); c.append(r);
+  let started = false;
+  c.__load = async () => {
+    if (started) return; started = true;
+    try { fill(c, p, await api('/api/player-info?id=' + p.id)); }
+    catch { started = false; st.querySelectorAll('b').forEach((b) => (b.textContent = '?')); }
+  };
+  if (io) io.observe(c); else c.__load();
+  return c;
 }
 $('#f').addEventListener('submit', async (e) => {
   e.preventDefault();
